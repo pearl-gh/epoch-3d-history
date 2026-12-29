@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EPOCH // 3D Living History Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="./styles/main.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ================= WORLD COMMAND MAP VIEW (ORIGINAL DARK TACTICAL UI) ================= -->
+  <div id="map-view" class="view active">
+    <div id="world-map"></div>
+    <div class="map-vignette" aria-hidden="true"></div>
+
+    <!-- Left Glass Sidebar: Brand + Playable 3D Scenarios + Filters -->
+    <aside class="command-rail">
+      <div class="rail-header">
+        <div class="brand-mark">
+          <span class="mark-core"></span>
+          <span class="mark-ring"></span>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-name">EPOCH <span class="brand-ver">WEBGL2</span></div>
+          <div class="brand-sub">Living Historical Simulation</div>
+        </div>
+      </div>
+
+      <!-- Map Layer Switcher (Google Satellite / Hybrid / Terrain / Physical) -->
+      <div class="layer-switch-wrap">
+        <div class="section-micro">СЛОЙ КАРТЫ (GOOGLE MAPS / RELIEF)</div>
+        <div class="segmented" id="map-layer-switcher">
+          <button class="seg-btn active" data-layer="google-hybrid">Спутник</button>
+          <button class="seg-btn" data-layer="google-terrain">Рельеф</button>
+          <button class="seg-btn" data-layer="esri-physical">Атлас</button>
+        </div>
+      </div>
+
+      <!-- Category Filter -->
+      <div class="filter-row" id="category-filters">
+        <button class="chip active" data-filter="all">Все</button>
+        <button class="chip" data-filter="playable">● 3D Сцены</button>
+        <button class="chip" data-filter="battle">Битвы</button>
+        <button class="chip" data-filter="architecture">Постройки</button>
+      </div>
+
+      <!-- Playable 3D Scenarios List -->
+      <div class="rail-scroll">
+        <div class="section-micro">ДОСТУПНЫЕ 3D СИМУЛЯЦИИ</div>
+        <div id="featured-cards" class="scenario-list"></div>
+
+        <div class="section-micro" style="margin-top:14px;">ХРОНИКА НА КАРТЕ</div>
+        <div id="chronicle-list" class="chronicle-mini-list"></div>
+      </div>
+
+      <div class="rail-footer">
+        <button id="btn-asset-drawer" class="btn-ghost-full">
+          <span>◈</span> PBR Ассеты и HDRI (Poly Haven CC0)
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right Sliding Dossier Panel (when clicking a pin or event) -->
+    <aside class="dossier-panel hidden" id="event-drawer">
+      <button class="icon-close" id="btn-close-drawer" aria-label="Закрыть">✕</button>
+      <div class="dossier-scroll" id="event-drawer-content"></div>
+    </aside>
+
+    <!-- Bottom-Center Floating Temporal Scrubber -->
+    <div class="temporal-dock">
+      <div class="temporal-top">
+        <div class="temporal-year-box">
+          <span class="t-label">YEAR</span>
+          <span id="current-year-display" class="t-year">1066</span>
+          <span class="t-ad">AD</span>
+        </div>
+        <div id="era-name-display" class="t-era">Нормандская экспансия и XI век</div>
+        <div class="quick-jumps">
+          <button class="jump-btn" data-jump-event="hastings-1066">1066 · Гастингс</button>
+          <button class="jump-btn" data-jump-event="pisa-1173">1173 · Пиза</button>
+          <button class="jump-btn" data-jump-event="urals-1575">1575 · Урал</button>
+        </div>
+      </div>
+      <div class="temporal-track-wrap">
+        <div class="timeline-markers" id="timeline-markers"></div>
+        <input id="year-slider" type="range" min="1050" max="1600" value="1066" step="1" />
+        <div class="timeline-ticks" id="timeline-ticks"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 3D PHOTOREALISTIC WEBGL SCENE VIEW ================= -->
+  <div id="scene-view" class="view">
+    <div id="webgl-container"></div>
+
+    <!-- Sleek Loader Overlay -->
+    <div id="scene-loader" class="scene-loader hidden">
+      <div class="loader-card">
+        <div class="loader-spinner"></div>
+        <div class="loader-kicker">INITIALIZING PBR WEBGL2 ENGINE</div>
+        <h2 id="loader-title">Загрузка исторической сцены...</h2>
+        <p id="loader-subtitle">Загрузка HDRI-освещения, PBR-текстур и 3D-моделей...</p>
+        <div class="loader-bar-track">
+          <div id="loader-bar-fill" class="loader-bar-fill"></div>
+        </div>
+        <div id="loader-log" class="loader-log">Подготовка сцены...</div>
+      </div>
+    </div>
+
+    <!-- Single-Line Clean Top Telemetry HUD -->
+    <div class="scene-hud-top">
+      <div class="hud-group hud-left">
+        <button id="btn-back-to-map" class="btn-hud-back">← Карта</button>
+        <div class="hud-divider"></div>
+        <div class="scene-title-block">
+          <div class="scene-eyebrow" id="hud-scene-date">14 ОКТЯБРЯ 1066</div>
+          <div class="scene-name" id="hud-scene-title">Битва при Гастингсе</div>
+        </div>
+      </div>
+
+      <div id="hud-center-slot" class="hud-center"></div>
+
+      <div class="hud-group hud-right">
+        <div class="perf-chip" id="perf-chip" title="WebGL2 оптимизация">
+          <span id="perf-fps" class="perf-ok">60 FPS</span>
+          <span class="sep">/</span>
+          <span id="perf-agents">16 000 воинов</span>
+          <span class="sep">/</span>
+          <span id="perf-draws">24 calls</span>
+        </div>
+        <button id="btn-sound-toggle" class="btn-hud-icon" title="Звук (Web Audio)">🔇</button>
+        <button id="btn-camera-mode" class="btn-hud-icon" title="Камера (V)">🎥 3-е лицо</button>
+        <button id="btn-scene-sources" class="btn-hud-icon" title="Исторические источники">📜</button>
+        <button id="btn-scene-assets" class="btn-hud-icon" title="PBR Ассеты">◈</button>
+      </div>
+    </div>
+
+    <!-- Event-Specific Overlays -->
+    <div id="hud-event-overlays"></div>
+
+    <!-- Controls Strip -->
+    <div id="controls-hint" class="controls-hint"></div>
+
+    <!-- Historical Sources Modal -->
+    <div id="sources-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="sources-modal-title">Документальные источники</h3>
+          <button class="modal-close" data-close-modal="sources-modal">✕</button>
+        </div>
+        <div class="modal-body" id="sources-modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PBR ASSET LIBRARY MODAL ================= -->
+  <div id="assets-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3>Реалистичная PBR-библиотека (Poly Haven CC0 + HDRI + Asset Reuse)</h3>
+          <p class="modal-sub">Общие реалистичные 3D-модели, 1K PBR-текстуры (albedo / normal / roughness) и HDRI-окружение, переиспользуемые между всеми историческими сценами</p>
+        </div>
+        <button class="modal-close" data-close-modal="assets-modal">✕</button>
+      </div>
+      <div class="modal-body" id="assets-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
